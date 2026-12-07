@@ -89,6 +89,12 @@ main { min-height: calc(100vh - var(--top) - var(--nav)); }
 .addf { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
 .addf .inp { padding: 8px 10px; }
 .xbtn { background: none; border: 0; color: var(--mut); font-size: 18px; padding: 4px 6px; margin-right: -6px; }
+.xbtn.add { color: var(--acc); font-size: 22px; }
+.ib.scanb { width: auto; height: 30px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px; padding: 0 9px; color: var(--acc); white-space: nowrap; margin-right: 2px; }
+.ib.scanb:disabled { opacity: .35; }
+.col .rows { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.col .rows.more { border-bottom: 1px dashed var(--line); }
+.tag-seed.own { background: #2dd4bf; color: #062a26; }
 .jump { position: fixed; right: 14px; bottom: calc(var(--nav) + 14px); background: var(--seen); color: #1d1405; border: 0; border-radius: 99px; padding: 10px 14px; font-weight: 650; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); z-index: 15; }
 
 /* ---------- quét ---------- */
