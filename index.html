@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Blanche Radar">
+<title>Blanche Radar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icons/icon-192.png" alt=""><span>Blanche <b>Radar</b></span></div>
+  <button class="syncdot" id="syncdot" title="Đồng bộ"><i></i><span id="synctxt">☁</span></button>
+</header>
+
+<main id="view"></main>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="follow"><svg viewBox="0 0 24 24"><path d="M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"/></svg><span>Theo dõi</span></button>
+  <button data-tab="scan"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>Quét</span></button>
+  <button data-tab="trend"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Thịnh hành</span></button>
+  <button data-tab="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Cài đặt</span></button>
+</nav>
+
+<div class="backdrop" id="backdrop"></div>
+<section class="sheet" id="sheet" aria-hidden="true">
+  <div class="sh-head">
+    <button class="ib" id="sh-back" title="Quay lại">←</button>
+    <div class="sh-title" id="sh-title"></div>
+    <button class="ib" id="sh-close" title="Đóng">✕</button>
+  </div>
+  <div class="sh-body" id="sh-body"></div>
+</section>
+<div class="menu" id="menu"></div>
+<div class="toast" id="toast"></div>
+
+<script src="sync-core.js"></script>
+<script src="ytapi.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

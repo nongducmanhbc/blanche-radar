@@ -1,0 +1,22 @@
+{
+  "name": "Blanche Radar",
+  "short_name": "Blanche Radar",
+  "description": "Theo dõi kênh YouTube theo chủ đề, quét kênh và video liên quan từ một link. Đồng bộ với tiện ích Niche Radar Plus trên máy tính.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
+}
