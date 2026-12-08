@@ -151,3 +151,17 @@ main { min-height: calc(100vh - var(--top) - var(--nav)); }
 .field .row2 { display: flex; gap: 8px; }
 .note { font-size: 12.5px; color: var(--mut); margin-top: 6px; }
 .note ol { padding-left: 18px; margin: 4px 0; }
+
+/* quét trùng lặp */
+.dupbox { padding-top: 6px; }
+.dupbox .inp { border-color: rgba(245, 179, 1, .45); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip { font-size: 11px; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; line-height: 17px; color: var(--mut); white-space: nowrap; }
+.chip.ok { border-color: #2dd4bf; color: #2dd4bf; }
+.chip.warn { border-color: var(--gold); color: var(--gold); }
+.row.dv .tx { min-width: 0; }
+.dsc { flex: none; text-align: right; font-weight: 800; font-size: 15px; min-width: 52px; }
+.dsc small { display: block; font-size: 10.5px; font-weight: 600; opacity: .85; }
+.dsc.l3, .dsec.l3 { color: #ff6b5b; }
+.dsc.l2, .dsec.l2 { color: var(--gold); }
+.dsc.l1, .dsec.l1 { color: var(--mut); }

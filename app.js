@@ -1,6 +1,6 @@
 // Blanche Radar: app điện thoại. Dữ liệu chủ đề và kênh đã xem dùng chung với tiện ích Niche Radar Plus qua Firestore trên Google Cloud (sync-core.js), khóa bằng mã đồng bộ.
 (() => {
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -283,7 +283,7 @@
   async function runScan(input) {
     input = String(input || '').trim(); if (!input) return;
     if (!YT.hasKey()) { toast('Cần YouTube API key để quét. Vào Cài đặt để nhập.', 4000); return; }
-    const run = ++scanRun;
+    const run = ++scanRun; S.prefs.scanView = 'rel'; savePrefs();
     const p = parseInput(input);
     SC = { input, busy: true, status: 'Đang đọc ' + (p.type === 'video' ? 'video' : p.type === 'channel' ? 'kênh' : 'từ khóa') + '…', seed: null, qs: [], chans: [], vids: [], meta: {}, err: '', at: Date.now() };
     if (S.prefs.tab === 'scan') renderScan();
@@ -373,7 +373,7 @@
     if (!t.ids.length) { toast('Chủ đề chưa có kênh'); return; }
     if (!YT.hasKey()) { toast('Cần YouTube API key để quét. Vào Cài đặt để nhập.', 4000); return; }
     const run = ++scanRun; const alive = () => run === scanRun;
-    S.prefs.scanSort = 'views30'; S.prefs.vSort = 'views'; savePrefs();
+    S.prefs.scanSort = 'views30'; S.prefs.vSort = 'views'; S.prefs.scanView = 'rel'; savePrefs();
     SC = { input: '', topic: { id: t.id, name: t.name }, busy: true, status: 'Đang đọc video của ' + t.ids.length + ' kênh trong chủ đề…', seed: { kind: 'topic', title: 'Chủ đề ' + t.name, sub: t.ids.length + ' kênh đang theo dõi · kênh xếp theo view 30 ngày, video đăng trong 30 ngày' }, qs: [], chans: [], vids: [], meta: {}, err: '', at: Date.now() };
     if (S.prefs.tab === 'scan') renderScan();
     try {
@@ -430,13 +430,83 @@
   }
   function saveScan() { try { put('br.lastScan', SC); } catch (e) {} }
 
+  // ---------- quét trùng lặp: tìm bản chép / reup của một video (mobile/dup-core.js) ----------
+  let DS = ls('br.lastDup', null), dupRun = 0;
+  if (DS) DS.busy = false;
+  function saveDup() { try { put('br.lastDup', DS); } catch (e) {} }
+  async function runDup(input) {
+    input = String(input || '').trim(); if (!input) return;
+    if (!YT.hasKey()) { toast('Cần YouTube API key để quét. Vào Cài đặt để nhập.', 4000); return; }
+    const p = parseInput(input);
+    const id = p.type === 'video' ? p.id : (/^[\w-]{11}$/.test(input) ? input : null);
+    S.prefs.scanView = 'dup'; savePrefs();
+    const run = ++dupRun; const alive = () => run === dupRun;
+    if (!id) { DS = { input, busy: false, err: 'Ô trùng lặp cần link một video YouTube (youtube.com/watch?v=…, youtu.be/…, /shorts/…).', qs: [], list: [] }; if (S.prefs.tab === 'scan') renderScan(); return; }
+    DS = { input, busy: true, status: 'Đang đọc video…', seed: null, qs: [], list: [], err: '', at: Date.now() };
+    if (S.prefs.tab === 'scan') renderScan();
+    try {
+      const sv = (await YT.videos([id]))[id];
+      if (!sv) throw new Error('Không tìm thấy video này (có thể đã bị ẩn hoặc xóa).');
+      const seed = { id, title: sv.title, dur: sv.dur, pub: sv.pub, views: sv.views, cid: sv.cid, ch: sv.ch };
+      const region = S.prefs.region || glOf(sv.title);
+      const qs = DUP.queries(sv.title).slice(0, 2); // 100 quota mỗi lượt tìm
+      Object.assign(DS, { seed, qs, region, status: 'Đang tìm trên YouTube (' + qs.length + ' lượt tìm)…' });
+      if (S.prefs.tab === 'scan') renderScan();
+      const errs = [];
+      const res = await Promise.all(qs.map((q) => YT.search(q, region).catch((e) => { errs.push(e); return []; })));
+      if (errs.length && errs.length === qs.length) throw errs[0];
+      const vm = await YT.videos(res.flat());
+      if (!alive()) return;
+      const list = Object.values(vm).filter((v) => v.id !== id && !v.live);
+      list.forEach((v) => { v.pre = DUP.score(seed, v).score; });
+      const top = list.slice().sort((a, b) => b.pre - a.pre).slice(0, 40);
+      DS.status = 'Đang so thumbnail của ' + top.length + ' video…'; if (S.prefs.tab === 'scan') renderScan();
+      const H = await DUP.thumbHashes([id].concat(top.map((v) => v.id)), 6);
+      if (!alive()) return;
+      const sh = Object.assign({}, seed, { hash: H[id] || null });
+      DS.list = list.map((v) => ({ id: v.id, title: v.title, ch: v.ch, cid: v.cid, views: v.views, pub: v.pub, dur: v.dur, short: v.short, m: DUP.score(sh, Object.assign({}, v, { hash: H[v.id] || null })) }))
+        .filter((x) => x.m.level > 0).sort((a, b) => b.m.score - a.m.score || (b.views || 0) - (a.views || 0)).slice(0, 60);
+      DS.n = list.length; DS.nh = Object.keys(H).length; DS.busy = false; DS.status = '';
+      saveDup(); if (S.prefs.tab === 'scan') renderScan();
+    } catch (e) {
+      if (!alive()) return;
+      DS.busy = false; DS.err = e.message || String(e); DS.status = '';
+      if (S.prefs.tab === 'scan') renderScan();
+    }
+  }
+  function dupRow(x) {
+    const s = DS.seed, m = x.m;
+    const span = (n) => n < 60 ? n + ' ngày' : n < 730 ? Math.round(n / 30.4) + ' tháng' : Math.round(n / 365) + ' năm';
+    let when = '';
+    if (x.pub && s.pub) { const d = Math.round((Date.parse(x.pub) - Date.parse(s.pub)) / DAY); if (d < -1) when = `<span class="chip warn">Đăng TRƯỚC ${span(-d)}</span>`; else if (d > 1) when = `<span class="chip">Đăng sau ${span(d)}</span>`; }
+    const chips = `<span class="chip${m.title >= 85 ? ' ok' : ''}">Tiêu đề ${m.title}%</span>${m.thumb != null ? `<span class="chip${m.thumb >= 88 ? ' ok' : ''}">Ảnh ${m.thumb}%${m.flip ? ' lật' : ''}</span>` : ''}${m.dur == null ? '' : m.dur === 1 ? '<span class="chip ok">Cùng độ dài</span>' : `<span class="chip">Dài ${dur(x.dur)}</span>`}${when}`;
+    return `<div class="row vd dv" data-vid="${esc(x.id)}"><div class="vt-w"><img class="vt" src="https://i.ytimg.com/vi/${esc(x.id)}/mqdefault.jpg" loading="lazy" alt="">${x.dur ? '<em>' + dur(x.dur) + '</em>' : ''}</div><div class="tx"><div class="nm">${esc(x.title)}</div><div class="sub">${esc(x.ch)}${x.cid && x.cid === s.cid ? ' <span class="tag-seed">CÙNG KÊNH</span>' : ''} · ${fmt(x.views)} view${x.pub ? ' · ' + esc(ago(x.pub)) + ' trước' : ''}</div><div class="chips">${chips}</div></div><div class="dsc l${m.level}">${Math.round(m.score * 100)}%<small>${DUP.LEVEL[m.level]}</small></div></div>`;
+  }
+  function dupHtml() {
+    let h = ''; const s = DS.seed;
+    if (s) h += `<div class="seed" data-vid="${esc(s.id)}"><img src="https://i.ytimg.com/vi/${esc(s.id)}/mqdefault.jpg" alt=""><div class="tx"><div class="sub">⧉ Quét trùng lặp cho video</div><div class="nm">${esc(s.title)}</div><div class="sub">${esc(s.ch)} · ${fmt(s.views)} view${s.dur ? ' · ' + dur(s.dur) : ''}${s.pub ? ' · ' + new Date(s.pub).toLocaleDateString('vi-VN') : ''}${DS.region ? ' · vùng ' + esc(DS.region) : ''}</div></div></div>`;
+    if (DS.qs && DS.qs.length) h += `<div class="qs">${DS.qs.map((q) => '<span>' + esc(q) + '</span>').join('')}</div>`;
+    if (DS.err) h += `<div class="card err">${esc(DS.err)}</div>`;
+    if (DS.busy) h += `<div class="load">${esc(DS.status)}</div>`;
+    if (!DS.busy && !DS.err && s) {
+      h += `<div class="small mut" style="padding:0 14px 6px">So ${DS.n || 0} video${DS.nh > 1 ? ', so ảnh thumbnail ' + (DS.nh - 1) + ' video' : ''} · điểm = tiêu đề + thumbnail + độ dài</div>`;
+      const groups = [[3, 'Rất giống: khả năng cao là bản chép / reup'], [2, 'Giống: nên mở ra xem'], [1, 'Có thể: chỉ giống một phần']];
+      const body = groups.map(([lv, name]) => { const g = DS.list.filter((x) => x.m.level === lv); return g.length ? `<div class="sec dsec l${lv}">${name} · ${g.length}</div><div class="list">${g.map(dupRow).join('')}</div>` : ''; }).join('');
+      h += body || '<div class="empty">Không thấy video nào trùng. Có thể video này chưa bị chép, hoặc bản chép đã đổi tiêu đề sang ngôn ngữ khác (đổi Vùng rồi quét lại).</div>';
+    }
+    return h;
+  }
+
   function renderScan() {
     const v = $('#view');
     const reg = S.prefs.region;
     let html = `<div class="scanbox"><input class="inp" id="scanq" placeholder="Dán link video, link kênh, @handle hoặc từ khóa" value="${esc(SC ? SC.input : '')}" enterkeyhint="search" autocomplete="off"><button class="btn" data-act="paste" title="Dán">📋</button><button class="btn pri" data-act="scan">Quét</button></div>
-      <div class="bar" style="padding-top:4px"><select class="sel" data-pref="region">${REGIONS.map(([k, l]) => `<option value="${k}"${k === reg ? ' selected' : ''}>Vùng: ${l}</option>`).join('')}</select><span class="small mut">Mỗi lần quét tốn khoảng 300–400 quota, quét chủ đề khoảng 450. Đã dùng hôm nay: ${grp(YT.quota())}/10.000</span></div>`;
+      <div class="bar" style="padding-top:4px"><select class="sel" data-pref="region">${REGIONS.map(([k, l]) => `<option value="${k}"${k === reg ? ' selected' : ''}>Vùng: ${l}</option>`).join('')}</select><span class="small mut">Mỗi lần quét tốn khoảng 300–400 quota, quét chủ đề khoảng 450, quét trùng khoảng 200. Đã dùng hôm nay: ${grp(YT.quota())}/10.000</span></div>
+      <div class="scanbox dupbox"><input class="inp" id="dupq" placeholder="⧉ Trùng lặp: dán link video để tìm bản chép / reup" value="${esc(DS ? DS.input : '')}" enterkeyhint="search" autocomplete="off"><button class="btn" data-act="dpaste" title="Dán">📋</button><button class="btn pri dupb" data-act="dup">Quét trùng</button></div>`;
+    if (SC && DS) html += `<div class="bar"><div class="seg"><button data-act="sview" data-v="rel" class="${S.prefs.scanView !== 'dup' ? 'on' : ''}">🔎 Liên quan</button><button data-act="sview" data-v="dup" class="${S.prefs.scanView === 'dup' ? 'on' : ''}">⧉ Trùng lặp</button></div></div>`;
+    if (DS && (S.prefs.scanView === 'dup' || !SC)) { v.innerHTML = html + dupHtml(); return; }
     if (!SC) {
-      html += `<div class="empty">Dán link một video hoặc một kênh rồi bấm <b>Quét</b>.<br><br>Kết quả gồm các kênh liên quan, xếp từ mạnh đến yếu, và các video liên quan, xếp từ nhiều view đến ít view.<br><br>Muốn quét cả một chủ đề: ở tab Theo dõi bấm <b>🔎 Quét</b> trên đầu chủ đề đó.<br><br>Trong app YouTube, bấm <b>Chia sẻ</b> → <b>Blanche Radar</b> để quét thẳng. Cần cài app vào màn hình chính trước.</div>`;
+      html += `<div class="empty">Dán link một video hoặc một kênh rồi bấm <b>Quét</b>.<br><br>Kết quả gồm các kênh liên quan, xếp từ mạnh đến yếu, và các video liên quan, xếp từ nhiều view đến ít view.<br><br>Muốn quét cả một chủ đề: ở tab Theo dõi bấm <b>🔎 Quét</b> trên đầu chủ đề đó.<br><br>Ô <b>⧉ Trùng lặp</b>: dán link một video để tìm các bản chép / reup của nó, xếp theo mức giống (tiêu đề, ảnh thumbnail kể cả lật ngang, độ dài).<br><br>Trong app YouTube, bấm <b>Chia sẻ</b> → <b>Blanche Radar</b> để quét thẳng. Cần cài app vào màn hình chính trước.</div>`;
       v.innerHTML = html; return;
     }
     if (SC.seed) html += `<div class="seed"${SC.seed.kind === 'video' ? ` data-vid="${esc(SC.seed.id)}"` : SC.seed.kind === 'channel' ? ` data-cid="${esc(SC.seed.id)}"` : ''}>${SC.seed.img ? `<img src="${esc(SC.seed.img)}" class="${SC.seed.kind === 'channel' ? 'round' : ''}" alt="">` : ''}<div class="tx"><div class="nm">${esc(SC.seed.title)}</div><div class="sub">${esc(SC.seed.sub)}${SC.region ? ' · vùng ' + esc(SC.region) : ''}</div></div></div>`;
@@ -608,7 +678,7 @@
           <div class="stat"><b>${v.live ? 'LIVE' : dur(v.dur) || '–'}</b><span>${v.short ? 'Shorts' : 'Thời lượng'}</span></div>
         </div>
         ${v.cid ? `<div class="list">${chRow(v.cid, 0, 'views30', { title: v.ch })}</div>` : ''}
-        <div class="acts" style="padding-top:10px"><a class="btn" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">YouTube ↗</a><button class="btn" data-act="scanthis" data-input="https://youtu.be/${esc(id)}">🔎 Quét liên quan</button></div>
+        <div class="acts" style="padding-top:10px"><a class="btn" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">YouTube ↗</a><button class="btn" data-act="scanthis" data-input="https://youtu.be/${esc(id)}">🔎 Quét liên quan</button><button class="btn" data-act="dupthis" data-input="https://youtu.be/${esc(id)}">⧉ Quét trùng lặp</button></div>
         ${v.cid ? `<div class="acts">${topicPick(v.cid)}</div>` : ''}
         ${v.tags && v.tags.length ? `<div class="sec">Tag</div><div class="tags">${v.tags.map((t) => '<span>' + esc(t) + '</span>').join('')}</div>` : ''}
         ${v.desc ? `<div class="sec">Mô tả</div><div class="desc">${esc(v.desc)}</div>` : ''}`;
@@ -633,6 +703,10 @@
       if (act === 'tmenu') { topicMenu(a.dataset.tid); return; }
       if (act === 'rm') { e.stopPropagation(); const tp = S.topics.find((x) => x.id === a.dataset.tid); const c = chInfo(a.dataset.id); if (tp && confirm('Bỏ ' + (c ? c.title : 'kênh này') + ' khỏi ' + tp.name + '?')) removeFrom(a.dataset.tid, a.dataset.id); return; }
       if (act === 'scan') { runScan($('#scanq').value); return; }
+      if (act === 'dup') { runDup($('#dupq').value); return; }
+      if (act === 'dpaste') { try { const s = await navigator.clipboard.readText(); $('#dupq').value = s.trim(); runDup(s); } catch (err) { toast('Không đọc được bộ nhớ tạm. Giữ ngón tay trong ô rồi chọn Dán.'); } return; }
+      if (act === 'sview') { S.prefs.scanView = a.dataset.v; savePrefs(); renderScan(); return; }
+      if (act === 'dupthis') { const inp = a.dataset.input; if (STACK.length) history.go(-STACK.length); setTimeout(() => { go('scan'); runDup(inp); }, 120); return; }
       if (act === 'tscan') { go('scan'); runTopicScan(a.dataset.tid); return; }
       if (act === 'addt') { addTo(a.dataset.tid, a.dataset.id); const m = SC && SC.meta[a.dataset.id]; if (m) { m.own = true; m.add = ''; saveScan(); } rerenderSoft(); return; }
       if (act === 'paste') { try { const s = await navigator.clipboard.readText(); $('#scanq').value = s.trim(); runScan(s); } catch (err) { toast('Không đọc được bộ nhớ tạm. Giữ ngón tay trong ô rồi chọn Dán.'); } return; }
@@ -665,6 +739,7 @@
     e.preventDefault(); const inp = f.querySelector('input'); const val = inp.value; inp.value = ''; inp.blur(); addChannel(f.dataset.tid, val);
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'scanq') { e.preventDefault(); e.target.blur(); runScan(e.target.value); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'dupq') { e.preventDefault(); e.target.blur(); runDup(e.target.value); } });
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.dataset.pref) {
