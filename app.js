@@ -1,6 +1,6 @@
 // Blanche Radar: app điện thoại. Dữ liệu chủ đề và kênh đã xem dùng chung với tiện ích Niche Radar Plus qua Firestore trên Google Cloud (sync-core.js), khóa bằng mã đồng bộ.
 (() => {
-  const VERSION = '1.3.0';
+  const VERSION = '1.4.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,7 +117,7 @@
     const name = c.title || o.title || id;
     const seen = S.seen.map[id];
     const sub = [c.subs != null ? fmt(c.subs) + ' sub' : '', c.videos != null ? grp(c.videos) + ' video' : '', r.lastPub ? 'đăng ' + ago(r.lastPub) + ' trước' : ''].filter(Boolean).join(' · ') || (YT.hasKey() ? 'đang lấy số…' : 'cần API key để xem số');
-    return `<div class="row ch${seen ? ' seen' : ''}${S.seen.last === id ? ' last' : ''}" data-cid="${esc(id)}"><span class="rk${i < 3 ? ' t' : ''}">${i + 1}</span>${c.av ? `<img class="av" src="${esc(c.av)}" loading="lazy" alt="">` : '<span class="av"></span>'}<div class="tx"><div class="nm">${esc(name)}${o.seed ? '<span class="tag-seed">GỐC</span>' : ''}${o.own ? '<span class="tag-seed own">THEO DÕI</span>' : ''}</div><div class="sub">${esc(sub)}</div></div><div class="val">${valHtml(id, key, o)}</div>${o.rm ? `<button class="xbtn" data-act="rm" data-tid="${esc(o.rm)}" data-id="${esc(id)}" aria-label="Bỏ khỏi chủ đề">×</button>` : ''}${o.add ? `<button class="xbtn add" data-act="addt" data-tid="${esc(o.add)}" data-id="${esc(id)}" aria-label="Thêm vào chủ đề">＋</button>` : ''}</div>`;
+    return `<div class="row ch${seen ? ' seen' : ''}${S.seen.last === id ? ' last' : ''}${o.star ? ' star' : ''}${o.starEnd ? ' starend' : ''}" data-cid="${esc(id)}"><span class="rk${i < 3 ? ' t' : ''}">${i + 1}</span>${c.av ? `<img class="av" src="${esc(c.av)}" loading="lazy" alt="">` : '<span class="av"></span>'}<div class="tx"><div class="nm">${esc(name)}${o.seed ? '<span class="tag-seed">GỐC</span>' : ''}${o.own ? '<span class="tag-seed own">THEO DÕI</span>' : ''}</div><div class="sub">${esc(sub)}</div></div><div class="val">${valHtml(id, key, o)}</div>${o.rm ? `<button class="sbtn${o.star ? ' on' : ''}" data-act="star" data-tid="${esc(o.rm)}" data-id="${esc(id)}" aria-label="${o.star ? 'Bỏ sao' : 'Gắn sao'}">${o.star ? '★' : '☆'}</button>` : ''}${o.rm ? `<button class="xbtn" data-act="rm" data-tid="${esc(o.rm)}" data-id="${esc(id)}" aria-label="Bỏ khỏi chủ đề">×</button>` : ''}${o.add ? `<button class="xbtn add" data-act="addt" data-tid="${esc(o.add)}" data-id="${esc(id)}" aria-label="Thêm vào chủ đề">＋</button>` : ''}</div>`;
   }
   function vRow(v, i, showCh) {
     const pd = perDay(v);
@@ -170,9 +170,11 @@
     v.innerHTML = `<div class="bar"><select class="sel" data-pref="sort">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}"${k === key ? ' selected' : ''}>Xếp: ${l}</option>`).join('')}</select><span class="grow"></span><button class="btn" data-act="refresh" title="Lấy lại số mới nhất">↻</button><button class="btn pri" data-act="addtopic">＋ Chủ đề</button></div>
       <div class="chips">${S.topics.map((t, i) => `<button class="chip" data-act="chip" data-i="${i}">${esc(t.name || 'Chủ đề')}<i>${t.ids.length}</i></button>`).join('')}</div>
       <div class="cols">${S.topics.map((t) => {
-        const ids = sortIds(t.ids, key);
+        const st = new Set(t.star || []), sorted = sortIds(t.ids, key);
+        const ids = sorted.filter((x) => st.has(x)).concat(sorted.filter((x) => !st.has(x))); // kênh gắn sao đứng đầu
+        const nst = ids.filter((x) => st.has(x)).length;
         return `<div class="col" data-tid="${esc(t.id)}"><div class="colh"><div class="cn">${esc(t.name || 'Chủ đề')}</div><span class="cc">${t.ids.length} kênh</span><button class="ib scanb" data-act="tscan" data-tid="${esc(t.id)}" aria-label="Quét chủ đề"${t.ids.length ? '' : ' disabled'}>🔎 Quét</button><button class="ib" data-act="tmenu" data-tid="${esc(t.id)}" aria-label="Tùy chọn chủ đề">⋯</button></div>
-          <div class="rows">${ids.map((id, i) => chRow(id, i, key, { rm: t.id })).join('') || '<div class="empty small">Chưa có kênh. Dán link kênh, @handle hoặc tên kênh vào ô dưới.</div>'}</div>
+          <div class="rows">${ids.map((id, i) => chRow(id, i, key, { rm: t.id, star: st.has(id), starEnd: i === nst - 1 && nst < ids.length })).join('') || '<div class="empty small">Chưa có kênh. Dán link kênh, @handle hoặc tên kênh vào ô dưới.</div>'}</div>
           <form class="addf" data-tid="${esc(t.id)}"><input class="inp" placeholder="Link kênh, @handle, tên kênh…" enterkeyhint="done"><button class="btn">Thêm</button></form></div>`;
       }).join('')}</div>
       ${YT.hasKey() ? '' : '<div class="card small mut">Chưa có YouTube API key nên chưa có số liệu. Vào <b>Cài đặt</b> để nhập key.</div>'}`;
@@ -214,7 +216,14 @@
   }
   function removeFrom(tid, cid) {
     const t = S.topics.find((x) => x.id === tid); if (!t) return;
-    t.ids = t.ids.filter((x) => x !== cid); saveTopics(); rerenderSoft();
+    t.ids = t.ids.filter((x) => x !== cid); if (t.star) { t.star = t.star.filter((x) => x !== cid); if (!t.star.length) delete t.star; } saveTopics(); rerenderSoft();
+  }
+  function toggleStar(tid, cid) {
+    const t = S.topics.find((x) => x.id === tid); if (!t) return;
+    const s = (t.star || []).filter((x) => t.ids.includes(x)); const k = s.indexOf(cid);
+    if (k >= 0) s.splice(k, 1); else s.push(cid);
+    if (s.length) t.star = s; else delete t.star;
+    saveTopics(); rerenderSoft(); toast(k >= 0 ? 'Đã bỏ sao' : '★ Đã gắn sao, kênh lên đầu chủ đề');
   }
   function topicMenu(tid) {
     const i = S.topics.findIndex((t) => t.id === tid); if (i < 0) return;
@@ -701,6 +710,7 @@
       if (act === 'refresh') { if (!YT.hasKey()) { toast('Cần YouTube API key'); return; } a.disabled = true; toast('Đang cập nhật số…'); await ensureStats(S.topics.flatMap((x) => x.ids), true); toast('Đã cập nhật số liệu'); rerenderSoft(); return; }
       if (act === 'chip') { const c = $('.cols'), col = c && c.children[+a.dataset.i]; if (col) c.scrollTo({ left: col.offsetLeft - 14, behavior: 'smooth' }); return; }
       if (act === 'tmenu') { topicMenu(a.dataset.tid); return; }
+      if (act === 'star') { e.stopPropagation(); toggleStar(a.dataset.tid, a.dataset.id); return; }
       if (act === 'rm') { e.stopPropagation(); const tp = S.topics.find((x) => x.id === a.dataset.tid); const c = chInfo(a.dataset.id); if (tp && confirm('Bỏ ' + (c ? c.title : 'kênh này') + ' khỏi ' + tp.name + '?')) removeFrom(a.dataset.tid, a.dataset.id); return; }
       if (act === 'scan') { runScan($('#scanq').value); return; }
       if (act === 'dup') { runDup($('#dupq').value); return; }

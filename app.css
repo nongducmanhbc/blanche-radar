@@ -165,3 +165,9 @@ main { min-height: calc(100vh - var(--top) - var(--nav)); }
 .dsc.l3, .dsec.l3 { color: #ff6b5b; }
 .dsc.l2, .dsec.l2 { color: var(--gold); }
 .dsc.l1, .dsec.l1 { color: var(--mut); }
+
+/* kênh gắn sao: đứng đầu chủ đề */
+.sbtn { background: none; border: 0; color: var(--mut); font-size: 19px; line-height: 1; padding: 4px 4px; opacity: .55; }
+.sbtn.on { color: var(--gold); opacity: 1; }
+.row.star { background-image: linear-gradient(90deg, rgba(245, 179, 1, .10), rgba(245, 179, 1, 0) 60%); }
+.row.starend { border-bottom-color: rgba(245, 179, 1, .55); }

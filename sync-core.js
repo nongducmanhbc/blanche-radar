@@ -7,9 +7,16 @@
   const isCid = (x) => /^UC[\w-]{22}$/.test(x);
 
   function cleanTopics(topics) {
-    return (Array.isArray(topics) ? topics : []).filter((t) => t && t.id).map((t) => ({ id: String(t.id), name: String(t.name || '').slice(0, 80), ids: [...new Set((t.ids || []).filter(isCid))] }));
+    return (Array.isArray(topics) ? topics : []).filter((t) => t && t.id).map((t) => {
+      const ids = [...new Set((t.ids || []).filter(isCid))];
+      const o = { id: String(t.id), name: String(t.name || '').slice(0, 80), ids };
+      // kênh gắn sao: luôn đứng đầu chủ đề. Chỉ ghi khi có, để chủ đề không sao giữ nguyên dạng cũ.
+      const star = [...new Set(Array.isArray(t.star) ? t.star : [])].filter((x) => ids.includes(x));
+      if (star.length) o.star = star;
+      return o;
+    });
   }
-  const sig = (t) => JSON.stringify([t.name, t.ids]);
+  const sig = (t) => JSON.stringify(t.star && t.star.length ? [t.name, t.ids, t.star] : [t.name, t.ids]);
   const sameArr = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
   function cleanSeen(s) {
@@ -114,7 +121,7 @@
         M.updated = now;
         try { await writeDoc(cfg, M, ut); } catch (e) { if (i < 4 && raced(e)) continue; throw e; }
       }
-      return { snap: M, topics: M.topics.map((t) => ({ id: t.id, name: t.name, ids: t.ids.slice() })), seen: M.seen };
+      return { snap: M, topics: M.topics.map((t) => Object.assign({ id: t.id, name: t.name, ids: t.ids.slice() }, t.star && t.star.length ? { star: t.star.slice() } : {})), seen: M.seen };
     }
   }
 
